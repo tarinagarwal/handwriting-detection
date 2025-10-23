@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Handwriting Recognition</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+</head>
+<body>
+    <div class="container">
+        <h1>📝 Handwritten Note Recognition</h1>
+        <p class="subtitle">Convert handwritten notes to digital format (English & Math)</p>
+        
+        <div class="upload-section">
+            <input type="file" id="fileInput" accept="image/*" />
+            <button onclick="uploadFile()">Upload & Process</button>
+        </div>
+        
+        <div id="loading" class="loading" style="display: none;">
+            Processing your image...
+        </div>
+        
+        <div id="result" class="result" style="display: none;">
+            <h2>Extracted Text:</h2>
+            <div id="textOutput" class="text-output"></div>
+            
+            <div class="download-section">
+                <h3>Download Options:</h3>
+                <button onclick="downloadFile('txt')" id="btnTxt">📄 Download TXT</button>
+                <button onclick="downloadFile('pdf')" id="btnPdf">📕 Download PDF</button>
+                <button onclick="downloadFile('image')" id="btnImage">🖼️ Download Image</button>
+            </div>
+        </div>
+        
+        <div id="error" class="error" style="display: none;"></div>
+    </div>
+
+    <script>
+        let currentFiles = {};
+
+        function renderMath(text) {
+            // Convert common math patterns to LaTeX for KaTeX rendering
+            let processed = text;
+            
+            // Detect and wrap inline math patterns
+            // Fractions: a/b -> \frac{a}{b}
+            processed = processed.replace(/(\d+)\/(\d+)/g, '\\frac{$1}{$2}');
+            
+            // Exponents: x^2 -> x^{2}
+            processed = processed.replace(/(\w)\^(\d+)/g, '$1^{$2}');
+            
+            // Square roots: √x -> \sqrt{x}
+            processed = processed.replace(/√(\w+|\d+)/g, '\\sqrt{$1}');
+            
+            return processed;
+        }
+
+        async function uploadFile() {
+            const fileInput = document.getElementById('fileInput');
+            const file = fileInput.files[0];
+            
+            if (!file) {
+                alert('Please select a file first');
+                return;
+            }
+            
+            const formData = new FormData();
+            formData.append('file', file);
+            
+            document.getElementById('loading').style.display = 'block';
+            document.getElementById('result').style.display = 'none';
+            document.getElementById('error').style.display = 'none';
+            
+            try {
+                const response = await fetch('/upload', {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    currentFiles = data.files;
+                    const textOutput = document.getElementById('textOutput');
+                    textOutput.textContent = data.text;
+                    
+                    // Render math expressions
+                    if (window.renderMathInElement) {
+                        renderMathInElement(textOutput, {
+                            delimiters: [
+                                {left: '$$', right: '$$', display: true},
+                                {left: '$', right: '$', display: false},
+                                {left: '\\[', right: '\\]', display: true},
+                                {left: '\\(', right: '\\)', display: false}
+                            ],
+                            throwOnError: false
+                        });
+                    }
+                    
+                    document.getElementById('result').style.display = 'block';
+                } else {
+                    showError(data.error || 'Processing failed');
+                }
+            } catch (error) {
+                showError('Upload failed: ' + error.message);
+            } finally {
+                document.getElementById('loading').style.display = 'none';
+            }
+        }
+        
+        function downloadFile(type) {
+            const filename = currentFiles[type];
+            if (filename) {
+                window.location.href = `/download/${filename}`;
+            }
+        }
+        
+        function showError(message) {
+            const errorDiv = document.getElementById('error');
+            errorDiv.textContent = message;
+            errorDiv.style.display = 'block';
+        }
+    </script>
+</body>
+</html>
